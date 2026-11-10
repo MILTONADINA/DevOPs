@@ -8,6 +8,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `piiRedactingExporter` (`observability/otel-exporter.ts`) no longer copies spans with object spread. The copy lost `spanContext()`, `duration`, `ended` and the `dropped*Count` getters, so a real exporter such as OTLP threw and dropped every batch. Exported spans now keep the full `ReadableSpan` interface with attributes and events still redacted. The observability-instrument skill snippet and `docs/OBSERVABILITY.md` now point at the right module. Spec: `specs/ops/otel-redacting-exporter.md`.
+
 ## [0.9.1] — 2026-11-10
 
 ### Fixed

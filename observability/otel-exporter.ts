@@ -15,6 +15,34 @@ import type { ReadableSpan, SpanExporter } from '@opentelemetry/sdk-trace-base';
 import type { ExportResult } from '@opentelemetry/core';
 import { redactValue } from './pii-redaction';
 
+function redactAttributes(attrs: Record<string, unknown> | undefined): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(attrs ?? {}).map(([k, v]) => [k, redactValue(v)]));
+}
+
+/**
+ * View of a span whose attributes and events are redacted. A Proxy over the
+ * original keeps the whole ReadableSpan interface: object spread copies only
+ * own properties and would drop the prototype method spanContext() and the
+ * getters duration, ended and dropped*Count that real exporters read. Other
+ * members are read from, and functions bound to, the original span so classes
+ * with private fields still work.
+ */
+function redactSpan(span: ReadableSpan): ReadableSpan {
+  const attributes = redactAttributes(span.attributes) as ReadableSpan['attributes'];
+  const events = span.events?.map(e => ({
+    ...e,
+    attributes: redactAttributes(e.attributes) as typeof e.attributes,
+  })) as ReadableSpan['events'];
+  return new Proxy(span, {
+    get(target, prop) {
+      if (prop === 'attributes') return attributes;
+      if (prop === 'events') return events;
+      const value = Reflect.get(target, prop, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+}
+
 /**
  * Wrap a base OTel SpanExporter so every span attribute + event attribute is
  * PII-redacted before export. PII never reaches the observability backend.
@@ -25,19 +53,7 @@ import { redactValue } from './pii-redaction';
 export function piiRedactingExporter(base: SpanExporter): SpanExporter {
   return {
     export(spans: ReadableSpan[], cb: (r: ExportResult) => void) {
-      const redacted = spans.map(span => ({
-        ...span,
-        attributes: Object.fromEntries(
-          Object.entries(span.attributes ?? {}).map(([k, v]) => [k, redactValue(v)]),
-        ),
-        events: span.events?.map(e => ({
-          ...e,
-          attributes: Object.fromEntries(
-            Object.entries(e.attributes ?? {}).map(([k, v]) => [k, redactValue(v)]),
-          ),
-        })),
-      })) as ReadableSpan[];
-      return base.export(redacted, cb);
+      return base.export(spans.map(redactSpan), cb);
     },
     shutdown() { return base.shutdown(); },
   };

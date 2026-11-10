@@ -20,7 +20,7 @@ See `observability/README.md` for the active setup.
 ## Key invariant
 
 PII never reaches the observability backend. The
-`piiRedactingExporter` in `observability/pii-redaction.ts` wraps every exporter.
+`piiRedactingExporter` in `observability/otel-exporter.ts` wraps every exporter.
 
 Required for COPPA / HIPAA / GDPR scope.
 
