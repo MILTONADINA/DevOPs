@@ -36,7 +36,7 @@ import { propagation, ROOT_CONTEXT } from '@opentelemetry/api';
 import { W3CBaggagePropagator, W3CTraceContextPropagator, CompositePropagator } from '@opentelemetry/core';
 import { resourceFromAttributes } from '@opentelemetry/resources';
 import { SemanticResourceAttributes } from '@opentelemetry/semantic-conventions';
-import { piiRedactingExporter } from './pii-redaction.js';
+import { piiRedactingExporter } from './otel-exporter.js';
 
 propagation.setGlobalPropagator(new CompositePropagator({
   propagators: [new W3CTraceContextPropagator(), new W3CBaggagePropagator()],
@@ -107,32 +107,31 @@ This adds spans like:
 
 ## PII redaction (mandatory)
 
-PII never reaches the observability backend. Implement an inline-redacting
-exporter at `observability/pii-redaction.ts`:
+PII never reaches the observability backend. Use the shipped `piiRedactingExporter` in `observability/otel-exporter.ts`
+(redaction itself is `redactValue` in `observability/pii-redaction.ts`). It
+wraps the span in a Proxy so the exporter still gets a full `ReadableSpan`
+(`spanContext()`, `duration`, `ended`); an object spread (`{ ...span }`) drops
+those prototype members and the OTLP exporter then throws. If you write your own
+wrapper, keep the prototype:
 
 ```typescript
 export function piiRedactingExporter(baseExporter) {
   return {
     export(spans, cb) {
-      const redacted = spans.map(span => ({
-        ...span,
-        attributes: redactObject(span.attributes),
-        events: span.events?.map(e => ({ ...e, attributes: redactObject(e.attributes) })),
+      const redacted = spans.map(span => new Proxy(span, {
+        get(target, prop) {
+          if (prop === 'attributes') return redactValue(target.attributes);
+          if (prop === 'events') {
+            return target.events?.map(e => ({ ...e, attributes: redactValue(e.attributes) }));
+          }
+          const v = Reflect.get(target, prop, target);
+          return typeof v === 'function' ? v.bind(target) : v;
+        },
       }));
       return baseExporter.export(redacted, cb);
     },
     shutdown() { return baseExporter.shutdown(); },
   };
-}
-
-function redactObject(obj) {
-  // Use a library: presidio-analyzer (Python), node-deidentify, or roll your own
-  // with regex for: emails, phone numbers, SSN, CC, JWT, OAuth tokens
-  const out = {};
-  for (const [k, v] of Object.entries(obj ?? {})) {
-    out[k] = typeof v === 'string' ? redactString(v) : v;
-  }
-  return out;
 }
 ```
 
