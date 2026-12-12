@@ -32,7 +32,7 @@ jobs:
           # No later step needs git credentials; do not leave the issues:write token on disk
           # while third-party packages are installed.
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with: { node-version: 22 }
       - name: Install both npm trees from their lockfiles
         run: |
