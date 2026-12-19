@@ -73,7 +73,7 @@
     "@types/node": "^24.0.0",
     "@opentelemetry/core": "^2.0.0",
     "@opentelemetry/sdk-trace-base": "^2.0.0",
-    "acorn": "8.19.0",
+    "acorn": "8.19.2",
     "typescript": "5.9.3"
   },
   "files": [
